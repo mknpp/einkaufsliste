@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#7c3aed" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Einkaufsliste</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <style>
+    :root {
+      --bg: #f4f6f8;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #7c3aed;
+      --accent-soft: #f5f3ff;
+      --danger: #dc2626;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(84px + env(safe-area-inset-bottom));
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { font-size: 1.2rem; margin: 0; }
+    .cart-btn {
+      position: relative;
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      min-width: 20px;
+      text-align: center;
+    }
+    main { max-width: 600px; margin: 0 auto; padding: 14px 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    form.add-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+    }
+    #itemInput, #categorySelect {
+      grid-column: 1 / -1;
+    }
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 1rem;
+      font-family: inherit;
+      background: #fff;
+      color: var(--text);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 76px;
+      line-height: 1.4;
+    }
+    textarea:focus, input:focus, select:focus {
+      outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+      border-color: var(--accent);
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: #e5e7eb; color: var(--text); }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+    .btn-sm { padding: 6px 10px; font-size: 0.85rem; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .list-header select {
+      width: auto;
+      min-width: 150px;
+      padding: 6px 10px;
+      font-size: 0.9rem;
+    }
+    .category-group { margin-top: 12px; }
+    .category-group:first-child { margin-top: 0; }
+    .category-heading {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 8px;
+      margin: 0 0 4px;
+      display: inline-block;
+    }
+    .list { list-style: none; padding: 0; margin: 0; }
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .item:last-child { border-bottom: none; }
+    .item input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .item-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .item-name { font-size: 1rem; word-break: break-word; }
+    .item-qty { font-size: 0.85rem; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .section-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0;
+    }
+    .tabs {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+      gap: 8px;
+      justify-content: center;
+    }
+    .tab-btn {
+      flex: 1;
+      max-width: 160px;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 8px;
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .hidden { display: none !important; }
+    .manage-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .manage-item:last-child { border-bottom: none; }
+    .manage-name {
+      flex: 1;
+      min-width: 0;
+      font-weight: 600;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Einkaufsliste</h1>
+    <button id="openCartBtn" class="cart-btn" type="button" aria-label="Abgehakte Artikel öffnen">
+      <span>🛒</span>
+      <span id="cartCount" class="badge">0</span>
+    </button>
+  </header>
+
+  <main>
+    <!-- Ansicht 1: Aktive Liste -->
+    <section id="viewList">
+      <div class="card">
+        <form id="addItemForm" class="add-form">
+          <input id="itemInput" type="text" placeholder="Produkt hinzufügen..." autocomplete="off" required />
+          <input id="quantityInput" type="number" min="0.1" step="any" value="1" aria-label="Menge" required />
+          <select id="unitSelect" aria-label="Mengeneinheit">
+            <option value="Stück" selected>Stück</option>
+            <option value="g">g</option>
+            <option value="kg">kg</option>
+            <option value="Pck">Pck</option>
+          </select>
+          <button class="btn-primary" type="submit">+</button>
+          <select id="categorySelect" aria-label="Kategorie"></select>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="list-header">
+          <p class="section-title">Offen</p>
+          <select id="filterCategory" aria-label="Nach Kategorie filtern"></select>
+        </div>
+        <div id="activeListContainer"></div>
+        <p id="activeEmpty" class="muted hidden">Alles eingekauft 🎉</p>
+      </div>
+
+      <div class="card">
+        <label for="listNoteInput" class="section-title" style="display: block; margin-bottom: 8px;">Notizen zur Liste</label>
+        <textarea id="listNoteInput" placeholder="z. B. Pfandbons nicht vergessen, Angebote prüfen..."></textarea>
+      </div>
+    </section>
+
+    <!-- Ansicht 2: Abgehakte Artikel (Einkaufswagen) -->
+    <section id="viewCart" class="hidden">
+      <div class="card">
+        <div class="list-header">
+          <p class="section-title">Im Einkaufswagen</p>
+          <button id="clearCheckedBtn" class="btn-danger" type="button">Leeren</button>
+        </div>
+        <div id="checkedListContainer"></div>
+        <p id="checkedEmpty" class="muted hidden">Noch nichts abgehakt.</p>
+      </div>
+
+      <div class="card">
+        <label for="cartNoteInput" class="section-title" style="display: block; margin-bottom: 8px;">Notizen zum Einkaufswagen</label>
+        <textarea id="cartNoteInput" placeholder="z. B. Kassenbon abfotografieren..."></textarea>
+      </div>
+
+      <button id="backToListBtn" class="btn-secondary" type="button" style="width: 100%;">← Zurück zur Liste</button>
+    </section>
+
+    <!-- Ansicht 3: Vorlagen & Backup -->
+    <section id="viewTemplates" class="hidden">
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 8px;">Neue Vorlage</p>
+        <div class="row">
+          <input id="templateNameInput" type="text" placeholder="z. B. Wocheneinkauf" />
+          <button id="saveTemplateBtn" class="btn-primary" type="button">Aktuelle Liste speichern</button>
+        </div>
+        <p class="muted" style="margin: 8px 0 0;">Speichert alle offenen + abgehakten Artikel inkl. Menge, Einheit und Kategorie.</p>
+      </div>
+
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 8px;">Gespeicherte Vorlagen</p>
+        <div id="templateList"></div>
+        <p id="templatesEmpty" class="muted hidden">Noch keine Vorlagen angelegt.</p>
+      </div>
+
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 8px;">Backup (für Browser-Reset)</p>
+        <div class="row">
+          <button id="exportBtn" class="btn-secondary" type="button">JSON exportieren</button>
+          <label class="btn-secondary" style="padding: 10px 14px; border-radius: 10px; font-weight: 600; cursor: pointer;">
+            JSON importieren
+            <input id="importInput" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ansicht 4: Kategorien verwalten -->
+    <section id="viewCategories" class="hidden">
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 8px;">Neue Kategorie</p>
+        <form id="addCategoryForm" class="row" style="flex-wrap: nowrap;">
+          <input id="categoryNameInput" type="text" placeholder="z. B. Tiefkühl, Asia, Bio..." autocomplete="off" required />
+          <button class="btn-primary" type="submit">+</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 4px;">Reihenfolge & Verwaltung</p>
+        <p class="muted" style="margin: 0 0 8px;">Die Reihenfolge hier bestimmt die Sortierung in deiner Einkaufsliste (z. B. nach Supermarkt-Laufweg).</p>
+        <div id="categoryManageList"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Navigation">
+    <button class="tab-btn active" data-view="list" type="button">Liste</button>
+    <button class="tab-btn" data-view="templates" type="button">Vorlagen</button>
+    <button class="tab-btn" data-view="categories" type="button">Kategorien</button>
+  </nav>
+
+  <script src="./app.js"></script>
+</body>
+</html>
