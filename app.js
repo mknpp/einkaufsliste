@@ -34,11 +34,14 @@ const defaultState = {
 
 let state = loadState();
 let selectedFilter = "ALLE";
+let editingTemplateId = null;
+let editTarget = null; // { type: "list", id } oder { type: "template", templateId, index }
 
 // DOM
 const viewList = document.getElementById("viewList");
 const viewCart = document.getElementById("viewCart");
 const viewTemplates = document.getElementById("viewTemplates");
+const viewTemplateEditor = document.getElementById("viewTemplateEditor");
 const viewCategories = document.getElementById("viewCategories");
 
 const addItemForm = document.getElementById("addItemForm");
@@ -62,13 +65,33 @@ const backToListBtn = document.getElementById("backToListBtn");
 const clearCheckedBtn = document.getElementById("clearCheckedBtn");
 
 const templateNameInput = document.getElementById("templateNameInput");
+const createEmptyTemplateBtn = document.getElementById("createEmptyTemplateBtn");
 const saveTemplateBtn = document.getElementById("saveTemplateBtn");
 const templateListEl = document.getElementById("templateList");
 const templatesEmptyEl = document.getElementById("templatesEmpty");
 
+const backToTemplatesBtn = document.getElementById("backToTemplatesBtn");
+const loadEditedTemplateBtn = document.getElementById("loadEditedTemplateBtn");
+const editTemplateNameInput = document.getElementById("editTemplateNameInput");
+const addTemplateItemForm = document.getElementById("addTemplateItemForm");
+const tplItemInput = document.getElementById("tplItemInput");
+const tplQuantityInput = document.getElementById("tplQuantityInput");
+const tplUnitSelect = document.getElementById("tplUnitSelect");
+const tplCategorySelect = document.getElementById("tplCategorySelect");
+const templateEditorItems = document.getElementById("templateEditorItems");
+const templateEditorEmpty = document.getElementById("templateEditorEmpty");
+
 const addCategoryForm = document.getElementById("addCategoryForm");
 const categoryNameInput = document.getElementById("categoryNameInput");
 const categoryManageList = document.getElementById("categoryManageList");
+
+const editItemModal = document.getElementById("editItemModal");
+const editItemForm = document.getElementById("editItemForm");
+const editItemName = document.getElementById("editItemName");
+const editItemQuantity = document.getElementById("editItemQuantity");
+const editItemUnit = document.getElementById("editItemUnit");
+const editItemCategory = document.getElementById("editItemCategory");
+const cancelEditItemBtn = document.getElementById("cancelEditItemBtn");
 
 const exportBtn = document.getElementById("exportBtn");
 const importInput = document.getElementById("importInput");
@@ -169,10 +192,12 @@ function showView(name) {
   viewList.classList.toggle("hidden", name !== "list");
   viewCart.classList.toggle("hidden", name !== "cart");
   viewTemplates.classList.toggle("hidden", name !== "templates");
+  viewTemplateEditor.classList.toggle("hidden", name !== "templateEditor");
   viewCategories.classList.toggle("hidden", name !== "categories");
 
+  const activeTab = name === "templateEditor" ? "templates" : name;
   tabButtons.forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.view === name);
+    btn.classList.toggle("active", btn.dataset.view === activeTab);
   });
 }
 
@@ -183,18 +208,24 @@ function formatQuantity(item) {
   return `${qty} ${item.unit}`;
 }
 
-function renderCategorySelects() {
-  const previousSelected = categorySelect.value || FALLBACK_CATEGORY;
-  categorySelect.innerHTML = "";
+function fillCategorySelect(selectEl, preserveValue = true) {
+  const previousSelected = preserveValue ? (selectEl.value || FALLBACK_CATEGORY) : FALLBACK_CATEGORY;
+  selectEl.innerHTML = "";
   state.categories.forEach((cat) => {
     const opt = document.createElement("option");
     opt.value = cat;
     opt.textContent = cat;
-    categorySelect.appendChild(opt);
+    selectEl.appendChild(opt);
   });
-  categorySelect.value = state.categories.includes(previousSelected)
+  selectEl.value = state.categories.includes(previousSelected)
     ? previousSelected
     : FALLBACK_CATEGORY;
+}
+
+function renderCategorySelects() {
+  fillCategorySelect(categorySelect);
+  fillCategorySelect(tplCategorySelect);
+  fillCategorySelect(editItemCategory);
 
   if (selectedFilter !== "ALLE" && !state.categories.includes(selectedFilter)) {
     selectedFilter = "ALLE";
@@ -240,15 +271,82 @@ function renderGroupedList(container, items, isChecked) {
           <span class="item-name" style="${isChecked ? "text-decoration: line-through; color: #6b7280;" : ""}">${escapeHtml(item.name)}</span>
           <span class="item-qty">${escapeHtml(formatQuantity(item))}</span>
         </div>
-        <button class="btn-secondary" type="button" aria-label="Löschen">✕</button>
+        <div class="item-actions">
+          <button class="btn-secondary btn-sm" type="button" data-action="edit" aria-label="Bearbeiten">✎</button>
+          <button class="btn-secondary btn-sm" type="button" data-action="delete" aria-label="Löschen">✕</button>
+        </div>
       `;
       li.querySelector("input").addEventListener("change", () => toggleItem(item.id));
-      li.querySelector("button").addEventListener("click", () => deleteItem(item.id));
+      li.querySelector('[data-action="edit"]').addEventListener("click", () => openEditListItemModal(item.id));
+      li.querySelector('[data-action="delete"]').addEventListener("click", () => deleteItem(item.id));
       ul.appendChild(li);
     });
 
     groupDiv.appendChild(ul);
     container.appendChild(groupDiv);
+  });
+}
+
+function renderTemplateEditor() {
+  const tpl = state.templates.find((t) => t.id === editingTemplateId);
+  if (!tpl) {
+    editingTemplateId = null;
+    templateEditorItems.innerHTML = "";
+    templateEditorEmpty.classList.remove("hidden");
+    return;
+  }
+
+  if (document.activeElement !== editTemplateNameInput) {
+    editTemplateNameInput.value = tpl.name;
+  }
+
+  templateEditorItems.innerHTML = "";
+  templateEditorEmpty.classList.toggle("hidden", tpl.items.length > 0);
+
+  if (tpl.items.length === 0) return;
+
+  state.categories.forEach((category) => {
+    const entries = tpl.items
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => normalizeCategory(item.category) === category);
+
+    if (entries.length === 0) return;
+
+    const groupDiv = document.createElement("div");
+    groupDiv.className = "category-group";
+
+    const heading = document.createElement("div");
+    heading.className = "category-heading";
+    heading.textContent = category;
+    groupDiv.appendChild(heading);
+
+    const ul = document.createElement("ul");
+    ul.className = "list";
+
+    entries.forEach(({ item, index }) => {
+      const li = document.createElement("li");
+      li.className = "item";
+      li.innerHTML = `
+        <div class="item-main">
+          <span class="item-name">${escapeHtml(item.name)}</span>
+          <span class="item-qty">${escapeHtml(formatQuantity(item))}</span>
+        </div>
+        <div class="item-actions">
+          <button class="btn-secondary btn-sm" type="button" data-action="edit" aria-label="Bearbeiten">✎</button>
+          <button class="btn-secondary btn-sm" type="button" data-action="delete" aria-label="Löschen">✕</button>
+        </div>
+      `;
+      li.querySelector('[data-action="edit"]').addEventListener("click", () =>
+        openEditTemplateItemModal(tpl.id, index)
+      );
+      li.querySelector('[data-action="delete"]').addEventListener("click", () =>
+        deleteTemplateItem(tpl.id, index)
+      );
+      ul.appendChild(li);
+    });
+
+    groupDiv.appendChild(ul);
+    templateEditorItems.appendChild(groupDiv);
   });
 }
 
@@ -315,19 +413,56 @@ function render() {
         <strong>${escapeHtml(tpl.name)}</strong>
         <div class="muted">${tpl.items.length} Artikel</div>
       </div>
-      <div class="row">
+      <div class="row" style="gap: 6px;">
         <button class="btn-primary btn-sm" type="button" data-action="load">Laden</button>
+        <button class="btn-secondary btn-sm" type="button" data-action="edit">Bearbeiten</button>
         <button class="btn-danger btn-sm" type="button" data-action="delete">Löschen</button>
       </div>
     `;
     row.querySelector('[data-action="load"]').addEventListener("click", () => loadTemplate(tpl.id));
+    row.querySelector('[data-action="edit"]').addEventListener("click", () => openTemplateEditor(tpl.id));
     row.querySelector('[data-action="delete"]').addEventListener("click", () => deleteTemplate(tpl.id));
     templateListEl.appendChild(row);
   });
 
+  renderTemplateEditor();
   renderCategoryManager();
 }
 
+// Artikel-Modal öffnen / schließen
+function openEditListItemModal(id) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item) return;
+  editTarget = { type: "list", id };
+  fillCategorySelect(editItemCategory, false);
+  editItemName.value = item.name;
+  editItemQuantity.value = item.quantity;
+  editItemUnit.value = normalizeUnit(item.unit);
+  editItemCategory.value = normalizeCategory(item.category);
+  editItemModal.classList.remove("hidden");
+  editItemName.focus();
+}
+
+function openEditTemplateItemModal(templateId, index) {
+  const tpl = state.templates.find((t) => t.id === templateId);
+  const item = tpl?.items[index];
+  if (!item) return;
+  editTarget = { type: "template", templateId, index };
+  fillCategorySelect(editItemCategory, false);
+  editItemName.value = item.name;
+  editItemQuantity.value = item.quantity;
+  editItemUnit.value = normalizeUnit(item.unit);
+  editItemCategory.value = normalizeCategory(item.category);
+  editItemModal.classList.remove("hidden");
+  editItemName.focus();
+}
+
+function closeEditModal() {
+  editTarget = null;
+  editItemModal.classList.add("hidden");
+}
+
+// Listen-Aktionen
 function addItem(name, quantity, unit, category) {
   const clean = name.trim();
   if (!clean) return;
@@ -357,6 +492,35 @@ function deleteItem(id) {
   render();
 }
 
+// Vorlagen-Aktionen
+function openTemplateEditor(id) {
+  editingTemplateId = id;
+  renderTemplateEditor();
+  showView("templateEditor");
+}
+
+function addTemplateItem(templateId, name, quantity, unit, category) {
+  const tpl = state.templates.find((t) => t.id === templateId);
+  const clean = name.trim();
+  if (!tpl || !clean) return;
+  tpl.items.push({
+    name: clean,
+    quantity: normalizeQuantity(quantity),
+    unit: normalizeUnit(unit),
+    category: normalizeCategory(category)
+  });
+  saveState();
+  render();
+}
+
+function deleteTemplateItem(templateId, index) {
+  const tpl = state.templates.find((t) => t.id === templateId);
+  if (!tpl) return;
+  tpl.items.splice(index, 1);
+  saveState();
+  render();
+}
+
 function loadTemplate(id) {
   const tpl = state.templates.find((t) => t.id === id);
   if (!tpl) return;
@@ -377,6 +541,9 @@ function loadTemplate(id) {
 }
 
 function deleteTemplate(id) {
+  if (editingTemplateId === id) {
+    editingTemplateId = null;
+  }
   state.templates = state.templates.filter((t) => t.id !== id);
   saveState();
   render();
@@ -458,7 +625,7 @@ function deleteCategory(name) {
 }
 
 function escapeHtml(str) {
-  return str.replace(/[&<>"']/g, (m) => ({
+  return String(str).replace(/[&<>"']/g, (m) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[m]));
 }
@@ -471,6 +638,42 @@ addItemForm.addEventListener("submit", (e) => {
   quantityInput.value = "1";
   unitSelect.value = "Stück";
   itemInput.focus();
+});
+
+editItemForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!editTarget) return;
+
+  const cleanName = editItemName.value.trim();
+  if (!cleanName) return;
+
+  const updated = {
+    name: cleanName,
+    quantity: normalizeQuantity(editItemQuantity.value),
+    unit: normalizeUnit(editItemUnit.value),
+    category: normalizeCategory(editItemCategory.value)
+  };
+
+  if (editTarget.type === "list") {
+    const target = state.items.find((i) => i.id === editTarget.id);
+    if (target) {
+      Object.assign(target, updated);
+    }
+  } else if (editTarget.type === "template") {
+    const tpl = state.templates.find((t) => t.id === editTarget.templateId);
+    if (tpl && tpl.items[editTarget.index]) {
+      tpl.items[editTarget.index] = updated;
+    }
+  }
+
+  saveState();
+  closeEditModal();
+  render();
+});
+
+cancelEditItemBtn.addEventListener("click", closeEditModal);
+editItemModal.addEventListener("click", (e) => {
+  if (e.target === editItemModal) closeEditModal();
 });
 
 listNoteInput.addEventListener("input", () => {
@@ -504,6 +707,24 @@ clearCheckedBtn.addEventListener("click", () => {
   render();
 });
 
+createEmptyTemplateBtn.addEventListener("click", () => {
+  const name = templateNameInput.value.trim();
+  if (!name) {
+    templateNameInput.focus();
+    return;
+  }
+  const newTemplate = {
+    id: crypto.randomUUID(),
+    name,
+    items: []
+  };
+  state.templates.push(newTemplate);
+  templateNameInput.value = "";
+  saveState();
+  render();
+  openTemplateEditor(newTemplate.id);
+});
+
 saveTemplateBtn.addEventListener("click", () => {
   const name = templateNameInput.value.trim();
   if (!name || state.items.length === 0) return;
@@ -520,6 +741,41 @@ saveTemplateBtn.addEventListener("click", () => {
   templateNameInput.value = "";
   saveState();
   render();
+});
+
+backToTemplatesBtn.addEventListener("click", () => {
+  editingTemplateId = null;
+  render();
+  showView("templates");
+});
+
+loadEditedTemplateBtn.addEventListener("click", () => {
+  if (editingTemplateId) {
+    loadTemplate(editingTemplateId);
+  }
+});
+
+editTemplateNameInput.addEventListener("input", () => {
+  const tpl = state.templates.find((t) => t.id === editingTemplateId);
+  if (!tpl) return;
+  tpl.name = editTemplateNameInput.value.trim() || "Vorlage";
+  saveState();
+});
+
+addTemplateItemForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!editingTemplateId) return;
+  addTemplateItem(
+    editingTemplateId,
+    tplItemInput.value,
+    tplQuantityInput.value,
+    tplUnitSelect.value,
+    tplCategorySelect.value
+  );
+  tplItemInput.value = "";
+  tplQuantityInput.value = "1";
+  tplUnitSelect.value = "Stück";
+  tplItemInput.focus();
 });
 
 exportBtn.addEventListener("click", () => {

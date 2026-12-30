@@ -76,7 +76,7 @@
       grid-template-columns: 1fr 1fr auto;
       gap: 8px;
     }
-    #itemInput, #categorySelect {
+    .full-row {
       grid-column: 1 / -1;
     }
     input[type="text"], input[type="number"], select, textarea {
@@ -146,7 +146,7 @@
     .item {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       padding: 10px 4px;
       border-bottom: 1px solid var(--border);
     }
@@ -167,6 +167,11 @@
     }
     .item-name { font-size: 1rem; word-break: break-word; }
     .item-qty { font-size: 0.85rem; color: var(--muted); }
+    .item-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
     .muted { color: var(--muted); font-size: 0.9rem; }
     .section-title {
       font-size: 0.85rem;
@@ -214,6 +219,43 @@
       font-weight: 600;
       word-break: break-word;
     }
+    /* Modal zum Bearbeiten */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(17, 24, 39, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal {
+      width: 100%;
+      max-width: 420px;
+      background: #fff;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+    }
+    .modal h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+    }
+    .field {
+      margin-bottom: 10px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -230,7 +272,7 @@
     <section id="viewList">
       <div class="card">
         <form id="addItemForm" class="add-form">
-          <input id="itemInput" type="text" placeholder="Produkt hinzufügen..." autocomplete="off" required />
+          <input id="itemInput" class="full-row" type="text" placeholder="Produkt hinzufügen..." autocomplete="off" required />
           <input id="quantityInput" type="number" min="0.1" step="any" value="1" aria-label="Menge" required />
           <select id="unitSelect" aria-label="Mengeneinheit">
             <option value="Stück" selected>Stück</option>
@@ -239,7 +281,7 @@
             <option value="Pck">Pck</option>
           </select>
           <button class="btn-primary" type="submit">+</button>
-          <select id="categorySelect" aria-label="Kategorie"></select>
+          <select id="categorySelect" class="full-row" aria-label="Kategorie"></select>
         </form>
       </div>
 
@@ -281,11 +323,14 @@
     <section id="viewTemplates" class="hidden">
       <div class="card">
         <p class="section-title" style="margin-bottom: 8px;">Neue Vorlage</p>
-        <div class="row">
+        <div class="field">
           <input id="templateNameInput" type="text" placeholder="z. B. Wocheneinkauf" />
-          <button id="saveTemplateBtn" class="btn-primary" type="button">Aktuelle Liste speichern</button>
         </div>
-        <p class="muted" style="margin: 8px 0 0;">Speichert alle offenen + abgehakten Artikel inkl. Menge, Einheit und Kategorie.</p>
+        <div class="row">
+          <button id="createEmptyTemplateBtn" class="btn-primary" type="button">Leere Vorlage erstellen</button>
+          <button id="saveTemplateBtn" class="btn-secondary" type="button">Aktuelle Liste speichern</button>
+        </div>
+        <p class="muted" style="margin: 8px 0 0;">Du kannst Vorlagen leer anlegen und frei befüllen oder die aktuelle Liste als Basis übernehmen.</p>
       </div>
 
       <div class="card">
@@ -306,6 +351,42 @@
       </div>
     </section>
 
+    <!-- Ansicht 3b: Vorlagen-Editor -->
+    <section id="viewTemplateEditor" class="hidden">
+      <div class="card">
+        <div class="list-header">
+          <button id="backToTemplatesBtn" class="btn-secondary btn-sm" type="button">← Zurück</button>
+          <button id="loadEditedTemplateBtn" class="btn-primary btn-sm" type="button">In Liste laden</button>
+        </div>
+        <div class="field" style="margin-top: 8px;">
+          <label for="editTemplateNameInput">Name der Vorlage</label>
+          <input id="editTemplateNameInput" type="text" placeholder="Name der Vorlage" />
+        </div>
+      </div>
+
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 8px;">Artikel zur Vorlage hinzufügen</p>
+        <form id="addTemplateItemForm" class="add-form">
+          <input id="tplItemInput" class="full-row" type="text" placeholder="Produkt hinzufügen..." autocomplete="off" required />
+          <input id="tplQuantityInput" type="number" min="0.1" step="any" value="1" aria-label="Menge" required />
+          <select id="tplUnitSelect" aria-label="Mengeneinheit">
+            <option value="Stück" selected>Stück</option>
+            <option value="g">g</option>
+            <option value="kg">kg</option>
+            <option value="Pck">Pck</option>
+          </select>
+          <button class="btn-primary" type="submit">+</button>
+          <select id="tplCategorySelect" class="full-row" aria-label="Kategorie"></select>
+        </form>
+      </div>
+
+      <div class="card">
+        <p class="section-title" style="margin-bottom: 8px;">Artikel in dieser Vorlage</p>
+        <div id="templateEditorItems"></div>
+        <p id="templateEditorEmpty" class="muted hidden">Noch keine Artikel in dieser Vorlage.</p>
+      </div>
+    </section>
+
     <!-- Ansicht 4: Kategorien verwalten -->
     <section id="viewCategories" class="hidden">
       <div class="card">
@@ -323,6 +404,42 @@
       </div>
     </section>
   </main>
+
+  <!-- Modal zum Bearbeiten einzelner Artikel (Liste & Vorlage) -->
+  <div id="editItemModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal">
+      <h2 id="editModalTitle">Artikel bearbeiten</h2>
+      <form id="editItemForm">
+        <div class="field">
+          <label for="editItemName">Produkt</label>
+          <input id="editItemName" type="text" autocomplete="off" required />
+        </div>
+        <div class="field field-grid">
+          <div>
+            <label for="editItemQuantity">Menge</label>
+            <input id="editItemQuantity" type="number" min="0.1" step="any" required />
+          </div>
+          <div>
+            <label for="editItemUnit">Einheit</label>
+            <select id="editItemUnit">
+              <option value="Stück">Stück</option>
+              <option value="g">g</option>
+              <option value="kg">kg</option>
+              <option value="Pck">Pck</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="editItemCategory">Kategorie</label>
+          <select id="editItemCategory"></select>
+        </div>
+        <div class="row" style="justify-content: flex-end; margin-top: 12px;">
+          <button id="cancelEditItemBtn" class="btn-secondary" type="button">Abbrechen</button>
+          <button class="btn-primary" type="submit">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <nav class="tabs" aria-label="Navigation">
     <button class="tab-btn active" data-view="list" type="button">Liste</button>
